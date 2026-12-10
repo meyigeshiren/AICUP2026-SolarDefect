@@ -12,7 +12,7 @@ bae664d2b347d8608d29d755fee81d0ade57de9edb839d620dc5204724d224fe
 
 | 層級 | 內容 | 需求 | 時間 | 結果 |
 | --- | --- | --- | --- | --- |
-| A. 合檔重播（建議審查先跑） | 從 Release 的模型輸出，重跑最後四步（S11、S12＋E7、E8、最終合檔） | CPU、約 2 GB 記憶體 | 約 3 分鐘 | **逐位元相同**（每步核對 SHA-256） |
+| A. 合檔重播（建議審查先跑） | 從 Release 的模型輸出，重跑最後四步（S11、S12＋E7、E8、最終合檔） | CPU、約 2 GB 記憶體 | 約 30 秒（4 核 CPU 實測 29 秒） | **逐位元相同**（每步核對 SHA-256） |
 | B. 推論 | 用 Release 的權重對測試集推論，再依 PIPELINE.md 逐步套用後處理 | 1 張 GPU（≥16 GB 建議） | 見報告「壹、4」 | 與原輸出相同或極接近（見第 6 節） |
 | C. 重新訓練 | 依 PIPELINE.md 的設定重新訓練所有模型 | 1 張 GPU | 見報告「伍」 | 有隨機差異（見第 6 節） |
 
@@ -72,7 +72,9 @@ python scripts/swap_eo_detector.py --base <上一步.json> --raw <eo_raw.json> -
 python scripts/test_track_pseudo.py ... --classifier release/ir_cls_round3_tiny0.pt ...
 ```
 
-各步驟的完整參數見 [docs/PIPELINE.md](docs/PIPELINE.md)。【待補：逐步可執行指令】
+各步驟使用的程式、權重與輸出 SHA-256 見 [docs/PIPELINE.md](docs/PIPELINE.md)；每支程式的完整參數可用 `python scripts/<程式>.py --help` 查看。
+
+**說明**：比賽期間系統是逐步增量建立的，早期步驟（S1–S10、E1–E6）當時的完整命令列沒有逐字保存。上面的指令依程式參數整理而成，沒有逐一重新執行驗證。逐位元驗證過的是層級 A（從 Release 的中間輸出重跑最後四步）。各步驟的歷史輸出都放在 Release，可用 SHA-256 逐步核對。
 
 ### 4.3 層級 C：重新訓練
 
@@ -85,9 +87,14 @@ python scripts/lab_ir_detector.py --mod EO --all --model yolo11m-seg.pt --imgsz 
 # 測試背景 copy-paste（背景位置取自系統自己的預測框，不使用任何答案）
 python scripts/make_test_targets.py --submission release/v60_v53_round3_mmd_ens.json --test-root data/9_30_test_set --out work/test_targets
 python scripts/crack_transplant.py --train-dir <yolo_eo_train> --target-dir work/test_targets --images 600 --seed 0
+# IR 熱點分類器（ConvNeXt-Tiny／Small，第 3 輪自我訓練＋MMD 0.01，seed 0/1/2）
+python src/train_cls.py --mod IR --all --seed 0 --extra-index <round3 偽標籤索引> --extra-per-epoch 400 \
+  --mmd-index <測試裁切索引> --mmd-weight 0.01 --checkpoint last --out runs/round3/tiny0
+# 灰階一致性規則（3 seed 留出分數 → 規則 → 測試集決策）
+python scripts/eval_ir_consistency.py --scores <...> --runs <...> --prior <...> --pairs <...> --out work/ir_consistency
 ```
 
-【待補：IR 分類器三輪自訓、MMD、一致性規則的完整指令】
+訓練超參數（優化器、學習率、epoch、seed、擴增）整理在最終報告「伍」的表格。同樣地，這些指令依程式參數整理，未逐一重跑驗證。
 
 ## 5. 預期輸出
 
@@ -102,7 +109,22 @@ python scripts/crack_transplant.py --train-dir <yolo_eo_train> --target-dir work
 
 ## 7. 硬體與時間
 
-【待補：開發機規格與實測時間】
+| 項目 | 規格 |
+| --- | --- |
+| 訓練與推論主機 | AMD Ryzen 7 9700X（8 核 16 執行緒）、64 GB RAM、NVIDIA GeForce RTX 5080 16 GB、Ubuntu 24.04.3 LTS |
+| 層級 A 驗證環境 | 雲端 Linux 容器，4 核 CPU，無 GPU |
+
+| 工作 | 時間（實測紀錄） | GPU 記憶體峰值 |
+| --- | --- | --- |
+| IR YOLO11l-seg 960，全資料 80 epoch | 1.53 小時 | 約 15 GB |
+| EO YOLO11m-seg 1280，zoom，40 epoch | 1.10 小時 | 約 14.2 GB |
+| EO YOLO11m-seg 1280，裂痕移植，40 epoch | 0.89 小時 | 約 7.8 GB |
+| EO YOLO11m-seg 1280，測試背景 copy-paste，40 epoch | 0.99 小時 | 未記錄 |
+| IR ConvNeXt 分類器第 3 輪（Tiny×3、Small×3，各 12 epoch） | Tiny 每個約 2.7 分鐘、Small 每個約 4 分鐘 | 未記錄 |
+| YOLO 推論（驗證集） | 每張約 6–7 ms | 未記錄 |
+| 層級 A 合檔重播（CPU） | 29 秒 | 不使用 |
+
+時間取自訓練紀錄（Ultralytics `results.csv` 與 run.log、權重檔的寫入時間）。完整端到端推論的總時間與 GPU 記憶體峰值，比賽期間沒有在同一次執行中量測。
 
 ## 8. 授權
 

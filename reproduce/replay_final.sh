@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 從 Release 的中間預測檔逐位元重現最終提交（只需 CPU，約 3 分鐘）。
+# 從 Release 的中間預測檔逐位元重現最終提交（只需 CPU，4 核約 30 秒）。
 # 需求：data/9_30_test_set/test/IR/image/*.jpg（官方測試集）、
 #       data/evaluation_kit/author-kit_1012/（官方 evaluation kit）、
 #       release/ 內已下載並核對 SHA256SUMS.txt 的檔案（見 README）。
