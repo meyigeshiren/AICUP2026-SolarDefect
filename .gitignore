@@ -1,0 +1,5 @@
+outputs/
+release/
+data/
+__pycache__/
+*.pyc
