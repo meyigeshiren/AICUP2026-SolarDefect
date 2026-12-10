@@ -4,9 +4,12 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib import font_manager as fm
 from matplotlib.patches import FancyBboxPatch
-fm.fontManager.addfont("/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc")
-plt.rcParams["font.family"] = "WenQuanYi Zen Hei"
+import os
+FONT = sys.argv[2] if len(sys.argv) > 2 else "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc"
+fm.fontManager.addfont(FONT)
+plt.rcParams["font.family"] = fm.FontProperties(fname=FONT).get_name()
 OUT = (sys.argv[1].rstrip("/") + "/") if len(sys.argv) > 1 else "figures/"
+os.makedirs(OUT, exist_ok=True)
 
 def box(ax, x, y, w, h, text, fc="#ffffff", ec="#333333", fs=9, bold=False):
     ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0.02,rounding_size=0.08", fc=fc, ec=ec, lw=1.2))

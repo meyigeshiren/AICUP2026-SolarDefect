@@ -31,11 +31,15 @@ for site in E.HOT_SITES:
     rows, arrays, tracks, _ = E.verified_inputs(args, site, truth, pairs)
     adapted, self_m, mixed_m, switches, _ = E.route(*arrays, tracks)
     s = 0
-    mask = mixed_m[s] if switches[s][E.PRIMARY] else self_m[s]
+    geometric = bool(switches[s][E.PRIMARY])
+    mask = mixed_m[s] if geometric else self_m[s]
+    # Score that the routed decision actually thresholds: geometric mean with the base model, or the self-trained mean.
+    base_p = arrays[0].mean(axis=2, dtype=np.float32).astype(float)
+    score = np.sqrt(base_p[s] * adapted[s]) if geometric else adapted[s]
     pred = defaultdict(list)
     for i in np.flatnonzero(mask):
         key, _, obj = rows[i]
-        pred[key].append(dict(obj, prob=float(adapted[s][i])))
+        pred[key].append(dict(obj, prob=float(score[i])))
     frames = []
     for key, ann in truth.items():
         g = [o for o in ann if o["label"] == "hotspot"]
@@ -43,7 +47,8 @@ for site in E.HOT_SITES:
         m = match([to_poly(o["points"]) for o in g], [to_poly(o["points"]) for o in pk]) if g and pk else []
         tp = len(m); fn = len(g) - tp; fp = len(pk) - tp
         frames.append(dict(key=key, gt=len(g), tp=tp, fn=fn, fp=fp, pairs=m))
-    summary[site] = dict(route="geometric" if switches[s][E.PRIMARY] else "self",
+    summary[site] = dict(route="geometric" if geometric else "self",
+                         score="sqrt(base*self)" if geometric else "self (Tiny/Small mean)",
                          frames=len(frames), tp=sum(f["tp"] for f in frames), fp=sum(f["fp"] for f in frames),
                          fn=sum(f["fn"] for f in frames),
                          clean=[f["key"] for f in frames if f["tp"] >= 1 and f["fp"] == 0 and f["fn"] == 0][:8],
@@ -59,6 +64,7 @@ for site in E.HOT_SITES:
         g = [o for o in truth[f["key"]] if o["label"] == "hotspot"]
         pk = pred.get(f["key"], [])
         matched_g = {i for i, _ in f["pairs"]}; matched_p = {j for _, j in f["pairs"]}
+        gt_of_pred = {j: i for i, j in f["pairs"]}
         eo_key = f["key"].replace("/IR/", "/EO/")
         eo_crack = any(o["label"] == "crack" for o in eo_gt.get(eo_key, []))
         texts = []
@@ -68,7 +74,11 @@ for site in E.HOT_SITES:
             col = (0, 200, 255) if j in matched_p else (0, 0, 255)
             cv2.polylines(vis, [pts], True, col, 2)
             c = rule_cause(feats[j][2], feats[j][3], feats[j][4], eo_crack) if len(feats) else "?"
-            texts.append(dict(kind="TP" if j in matched_p else "FP", prob=o["prob"], cause=c, sentence=sent.get(c)))
+            t = dict(kind="TP" if j in matched_p else "FP", prob=o["prob"], cause=c, sentence=sent.get(c))
+            if j in gt_of_pred:  # per-instance GT cause and sentence of the matched hotspot
+                go = g[gt_of_pred[j]]
+                t.update(gt_cause=cause_of(go), gt_reason=go.get("reason"))
+            texts.append(t)
         for i, o in enumerate(g):
             pts = np.array(o["points"], dtype=np.int32)
             cv2.polylines(vis, [pts], True, (0, 255, 0) if i in matched_g else (255, 0, 0), 1 if i in matched_g else 2)

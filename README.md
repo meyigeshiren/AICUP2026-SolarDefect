@@ -90,8 +90,13 @@ python scripts/crack_transplant.py --train-dir <yolo_eo_train> --target-dir work
 # IR 熱點分類器（ConvNeXt-Tiny／Small，第 3 輪自我訓練＋MMD 0.01，seed 0/1/2）
 python src/train_cls.py --mod IR --all --seed 0 --extra-index <round3 偽標籤索引> --extra-per-epoch 400 \
   --mmd-index <測試裁切索引> --mmd-weight 0.01 --checkpoint last --out runs/round3/tiny0
-# 灰階一致性規則（3 seed 留出分數 → 規則 → 測試集決策）
+# 灰階一致性規則：三個 seed 的逐站留出（LOSO）規則評估
 python scripts/eval_ir_consistency.py --scores <...> --runs <...> --prior <...> --pairs <...> --out work/ir_consistency
+# 套用到測試集：check_ir_consistency_test.py 產生測試集決策，restore_ir_shot.py＋merge_dual_payload.py 寫回提交檔（層級 A 的 S11 即從此步的決策重播）
+python scripts/check_ir_consistency_test.py --views <...> --v70 <...> --loso <...> --clusters data_manifests/test_clusters.json \
+  --pairs <...> --base-reference <...> --self-reference <...> --reason-eo <...> --matrix <...> \
+  --test-root data/9_30_test_set --test-list <...> --out work/ir_consistency_test.json \
+  --candidate work/stage_S11_candidate.json --official-kit data/evaluation_kit/author-kit_1012
 ```
 
 訓練超參數（優化器、學習率、epoch、seed、擴增）整理在最終報告「伍」的表格。同樣地，這些指令依程式參數整理，未逐一重跑驗證。
