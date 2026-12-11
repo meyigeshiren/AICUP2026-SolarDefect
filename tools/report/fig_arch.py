@@ -50,7 +50,7 @@ eo_prb = box(ax, 8.1, 5.0, 4.4, 2.0, "官方 PRB-FPN\n面板＋裂痕（裂痕 �
 eo_new = box(ax, 8.1, 1.4, 4.4, 3.0, "新增裂痕偵測\nYOLO11m-seg ×3\nzoom-out ≥0.5／移植 ≥0.85\n／測試背景 copy-paste ≥0.85", EOC)
 eo_uni = box(ax, 13.2, 3.4, 3.2, 2.4, "聯集\n只加入不與既有\n裂痕重疊者", EOC)
 eo_geo = box(ax, 17.4, 3.4, 4.4, 2.4, "幾何精修\n斜四邊形角點（IoU≥0.70）\n遮罩 TTA（原圖＋翻轉）\n雙解析度角點取中點", EOC)
-eo_rea = box(ax, 22.8, 3.4, 4.4, 2.4, "裂痕根因\n官方偵測：官方 Qwen（snap）\n新增裂痕：maximin 參考句", EOC)
+eo_rea = box(ax, 22.8, 3.4, 4.4, 2.4, "裂痕根因\n官方偵測：Qwen2.5-0.5B\n（偵測框轉文字描述 → snap）\n新增裂痕：maximin 參考句", EOC)
 out = box(ax, 28.2, 6.6, 3.6, 3.0, "合併 IR＋EO\n→ 官方格式檢查\n→ 提交 JSON", "#f2f2f2", bold=True)
 
 arrow(ax, right(ir_in), left(ir_pre), "影像")

@@ -88,6 +88,7 @@ python scripts/lab_ir_detector.py --mod EO --all --model yolo11m-seg.pt --imgsz 
 python scripts/make_test_targets.py --submission release/v60_v53_round3_mmd_ens.json --test-root data/9_30_test_set --out work/test_targets
 python scripts/crack_transplant.py --train-dir <yolo_eo_train> --target-dir work/test_targets --images 600 --seed 0
 # IR 熱點分類器（ConvNeXt-Tiny／Small，第 3 輪自我訓練＋MMD 0.01，seed 0/1/2）
+# 偽標籤清單：data_manifests/pseudo_labels/round3_test_crops.csv（只有檔名，需補上裁切圖資料夾，見該資料夾 README）
 python src/train_cls.py --mod IR --all --seed 0 --extra-index <round3 偽標籤索引> --extra-per-epoch 400 \
   --mmd-index <測試裁切索引> --mmd-weight 0.01 --checkpoint last --out runs/round3/tiny0
 # 灰階一致性規則：三個 seed 的逐站留出（LOSO）規則評估
@@ -110,6 +111,8 @@ python scripts/check_ir_consistency_test.py --views <...> --v70 <...> --loso <..
 
 - 層級 A 不含隨機性，輸出逐位元相同（已在乾淨的 Linux 環境驗證）。
 - 層級 B：YOLO 與 ConvNeXt 推論在不同 GPU／CUDA 版本可能有浮點差異，接近門檻的少數模組可能改變判定。
+- 自製合成資料（裂痕移植、測試背景 copy-paste，各以 `--images 600 --seed 0` 產生）當時沒有保存圖檔，可依第 4.3 節的指令重新產生。`scripts/crack_transplant.py` 的亂數只來自 `--seed`。已驗證的範圍：`tests/test_crack_transplant.py` 用小型合成圖測兩種模式（訓練背景、`--target-dir` 目標背景），同 seed 兩次輸出逐位元相同、換 seed 內容不同；另用 45 張官方 EO 訓練圖在同一環境（OpenCV 5.1.0）各跑兩次 60 張（訓練背景模式，以及用同一批訓練圖代替測試背景的 `--target-dir` 模式），雜湊相同。不同機器的 OpenCV 建置或 JPEG 編碼器不同時，圖檔位元組可能不同。
+- 分類器自我訓練第 2、3 輪的偽標籤清單放在 `data_manifests/pseudo_labels/`；第 1 輪清單沒有保存。
 - 層級 C：訓練使用固定 seed（YOLO seed 42；分類器 seed 0/1/2），但 cuDNN 非決定性運算仍會造成差異。比賽期間同設定換 seed 的留出 AP 差異很大（例如 G04 熱點 AP 0.55 vs 0.05），所以重新訓練的結果可能與原權重有明顯差距。這也是我們提供原權重與中間輸出的原因。
 
 ## 7. 硬體與時間
