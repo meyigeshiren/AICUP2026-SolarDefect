@@ -130,6 +130,7 @@ python scripts/check_ir_consistency_test.py --views <...> --v70 <...> --loso <..
 | 工作 | 時間 | GPU 記憶體峰值 |
 | --- | --- | --- |
 | 第一階段 IR YOLO11m-seg 640（Kaggle T4），50 epoch 上限、patience 15，第 24 epoch 停止 | 0.49 小時 | 未記錄 |
+| 第一階段 IR ConvNeXt-Tiny 熱點分類器＋溫度模型（Kaggle T4），12 epoch | 9 分 44 秒（整個 notebook） | 未記錄 |
 | EO 幾何教師 YOLO11m-seg 1280（DGX Spark GB10），20 epoch | 0.62 小時 | 未記錄 |
 | EO 輪廓教師 YOLO11l-seg 1280，60 epoch | 1.26 小時 | 未記錄 |
 | IR YOLO11l-seg 960，全資料 80 epoch | 1.53 小時 | 約 15 GB |
