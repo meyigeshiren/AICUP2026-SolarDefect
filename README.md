@@ -22,7 +22,7 @@ bae664d2b347d8608d29d755fee81d0ade57de9edb839d620dc5204724d224fe
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt          # 層級 B、C
+pip install -r requirements.txt --extra-index-url https://download.pytorch.org/whl/cu130   # 層級 B、C（torch 2.11.0+cu130）
 # 只跑層級 A 時，以下套件就足夠：
 pip install numpy==2.2.6 shapely==2.2.0 opencv-python-headless scipy==1.18.1 pillow scikit-learn==1.6.1
 ```
@@ -89,8 +89,11 @@ python scripts/make_test_targets.py --submission release/v60_v53_round3_mmd_ens.
 python scripts/crack_transplant.py --train-dir <yolo_eo_train> --target-dir work/test_targets --images 600 --seed 0
 # IR 熱點分類器（ConvNeXt-Tiny／Small，第 3 輪自我訓練＋MMD 0.01，seed 0/1/2）
 # 偽標籤清單：data_manifests/pseudo_labels/round3_test_crops.csv（只有檔名，需補上裁切圖資料夾，見該資料夾 README）
-python src/train_cls.py --mod IR --all --seed 0 --extra-index <round3 偽標籤索引> --extra-per-epoch 400 \
-  --mmd-index <測試裁切索引> --mmd-weight 0.01 --checkpoint last --out runs/round3/tiny0
+# 參數取自權重檔內嵌的 args；Small 版另加 --backbone convnext_small.fb_in22k_ft_in1k。
+# --all 沒有驗證集，每個 epoch 結束都覆寫權重，所以最終權重就是第 12 epoch。
+python src/train_cls.py --mod IR --all --binary --balance-causes --input-mode absolute --normals-per-epoch 4000 \
+  --min-resolution 0.5 --seed 0 --extra-index <round3 偽標籤索引> --extra-per-epoch 400 \
+  --mmd-index <測試裁切索引> --mmd-weight 0.01 --out runs/round3/tiny0
 # 灰階一致性規則：三個 seed 的逐站留出（LOSO）規則評估
 python scripts/eval_ir_consistency.py --scores <...> --runs <...> --prior <...> --pairs <...> --out work/ir_consistency
 # 套用到測試集：check_ir_consistency_test.py 產生測試集決策，restore_ir_shot.py＋merge_dual_payload.py 寫回提交檔（層級 A 的 S11 即從此步的決策重播）
@@ -122,17 +125,35 @@ python scripts/check_ir_consistency_test.py --views <...> --v70 <...> --loso <..
 | 訓練與推論主機 | AMD Ryzen 7 9700X（8 核 16 執行緒）、64 GB RAM、NVIDIA GeForce RTX 5080 16 GB、Ubuntu 24.04.3 LTS |
 | 層級 A 驗證環境 | 雲端 Linux 容器，4 核 CPU，無 GPU |
 
-| 工作 | 時間（實測紀錄） | GPU 記憶體峰值 |
+訓練時間（取自訓練紀錄：Ultralytics `results.csv`、run.log 與權重檔寫入時間）：
+
+| 工作 | 時間 | GPU 記憶體峰值 |
 | --- | --- | --- |
+| 第一階段 IR YOLO11m-seg 640（Kaggle T4），50 epoch 上限、patience 15，第 24 epoch 停止 | 0.49 小時 | 未記錄 |
+| EO 幾何教師 YOLO11m-seg 1280（DGX Spark GB10），20 epoch | 0.62 小時 | 未記錄 |
+| EO 輪廓教師 YOLO11l-seg 1280，60 epoch | 1.26 小時 | 未記錄 |
 | IR YOLO11l-seg 960，全資料 80 epoch | 1.53 小時 | 約 15 GB |
 | EO YOLO11m-seg 1280，zoom，40 epoch | 1.10 小時 | 約 14.2 GB |
 | EO YOLO11m-seg 1280，裂痕移植，40 epoch | 0.89 小時 | 約 7.8 GB |
 | EO YOLO11m-seg 1280，測試背景 copy-paste，40 epoch | 0.99 小時 | 未記錄 |
+| IR ConvNeXt-Tiny 全資料基礎分類器 ×3，各 12 epoch | 每個約 1.4 分鐘（依檔案時間推估） | 未記錄 |
 | IR ConvNeXt 分類器第 3 輪（Tiny×3、Small×3，各 12 epoch） | Tiny 每個約 2.7 分鐘、Small 每個約 4 分鐘 | 未記錄 |
-| YOLO 推論（驗證集） | 每張約 6–7 ms | 未記錄 |
-| 層級 A 合檔重播（CPU） | 29 秒 | 不使用 |
 
-時間取自訓練紀錄（Ultralytics `results.csv` 與 run.log、權重檔的寫入時間）。完整端到端推論的總時間與 GPU 記憶體峰值，比賽期間沒有在同一次執行中量測。
+推論全部測試影像（EO、IR 各 696 張）的實測，2026/12/11 在上表的 RTX 5080 主機上跑一次，CPU 限 8 核：
+
+```bash
+bash tools/report/run_bench.sh   # 等 GPU 連續 3 分鐘沒有其他程序才開始；資料夾位置見腳本開頭的 BENCH_ROOT
+```
+
+| 項目 | 實測值 |
+| --- | --- |
+| 推論總時間（含模型載入 28.1 秒） | 4,213.9 秒（約 70 分鐘） |
+| 平均每張影像（1,392 張） | 3.03 秒（每組 EO＋IR 6.05 秒） |
+| 推論時最大 GPU 記憶體 | 4,280 MiB（NVML，含 CUDA context；EO 輪廓教師階段） |
+| 最耗時的部分 | 四組 IR 分類器共 3,169 秒，瓶頸在 CPU 裁切 28,232 個模組 |
+| 層級 A 合檔重播（CPU，最後四步） | 29 秒 |
+
+各階段明細在 `docs/benchmark/bench_20261211.json`。這份量測依最終提交實際用到的每個推論呼叫，以原腳本的設定逐一重跑（`tools/report/bench_inference.py` 開頭有完整說明），不含步驟之間的規則後處理。量測時主機上有其他使用者的 CPU 工作同時執行（系統負載約 13–16／16）。
 
 ## 8. 授權
 

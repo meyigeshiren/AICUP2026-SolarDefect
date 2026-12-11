@@ -24,7 +24,7 @@ bae664d2b347d8608d29d755fee81d0ade57de9edb839d620dc5204724d224fe
 | S8 | 第 1 輪多視角偽標籤自我訓練，依畫面類型固定數量重新排名 | `scripts/test_track_pseudo.py`、`src/train_cls.py` | `round1_tiny_s{0,1,2}.pt` | 1af1b684 | 0.8662 |
 | S9 | 第 2 輪 | 同上 | `round2_tiny_s{0,1,2}.pt` | 7dccbaa3 | — |
 | S10 | 第 3 輪＋MMD 0.01＋Tiny×3／Small×2 集成 | 同上（`--mmd 0.01`） | `round3_{tiny0,tiny1,tiny2,small0,small1}.pt` | 2c6e5a82 | 0.8703 |
-| S11 | 灰階畫面：3 seed 一致性規則＋本站 Otsu 切點 | `scripts/eval_ir_consistency.py`、`scripts/check_ir_consistency_test.py`、`scripts/restore_ir_shot.py` | `codex_ir_consistency/*`、`round3_small_s2.pt` | 9e10ed2c | 0.8647 |
+| S11 | 灰階畫面：3 seed 一致性規則＋本站 Otsu 切點 | `scripts/score_ir_detector_crops.py`、`scripts/eval_ir_consistency.py`、`scripts/check_ir_consistency_test.py`、`scripts/restore_ir_shot.py` | 九個分類器評分：`ir_cls_base_all_seed{0,1,2}.pt`（全資料、無偽標籤）、`round3_{tiny0,tiny1,tiny2,small0,small1,small2}.pt`；`codex_ir_consistency/*` | 9e10ed2c | 0.8647 |
 | S12 | 偽彩色取 S10 的排名、灰階取 S11（自動辨色表） | `scripts/merge_dual_payload.py` | 無 | 40e4a50a | 0.8758 |
 
 最終提交的 IR 部分 = S12 的 IR（逐物件相同）。

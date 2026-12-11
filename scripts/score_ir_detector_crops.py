@@ -19,6 +19,22 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def crop_views(image, polygons, models):
+    """Run the two deployment views separately. Every absolute IR model uses the same crops."""
+    import torch
+    from crops import warp_module
+    from train_cls import preprocess
+
+    device = next(iter(models.values())).device
+    inputs = torch.stack([preprocess(warp_module(image, points, "IR"), "IR", None) for points in polygons]).to(device)
+    flipped = inputs.flip(3)
+    with torch.no_grad():
+        for name, classifier in models.items():
+            original = classifier.model(inputs).float().softmax(1)[:, 1]
+            mirrored = classifier.model(flipped).float().softmax(1)[:, 1]
+            yield name, torch.stack((original, mirrored), dim=1).cpu().numpy()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--raw", required=True, type=Path)
@@ -26,6 +42,7 @@ def main():
     parser.add_argument("--model", nargs=2, metavar=("NAME", "CHECKPOINT"), action="append", required=True)
     parser.add_argument("--held-out", help="require this site to be absent from each model's labeled training groups")
     parser.add_argument("--expand-px", type=float, default=0.0, help="use 0.5 for raw folds, 0 for expanded submissions")
+    parser.add_argument("--save-views", action="store_true", help="retain individual original and horizontal-flip probabilities")
     parser.add_argument("--out", required=True, type=Path)
     args = parser.parse_args()
     if args.out.exists():
@@ -42,6 +59,9 @@ def main():
         path = Path(filename)
         checkpoint = torch.load(path, map_location="cpu", mmap=True)
         train_groups = checkpoint.get("train_groups")
+        recipe = checkpoint.get("args", {})
+        provenance = {"epoch": checkpoint.get("epoch"), "seed": recipe.get("seed"), "backbone": recipe.get("backbone"),
+                      "extra_index": recipe.get("extra_index"), "mmd_weight": recipe.get("mmd_weight") or 0.0}
         del checkpoint
         if args.held_out and (not train_groups or args.held_out in train_groups):
             raise ValueError(f"Cannot verify held-out group {args.held_out} for {path}")
@@ -50,6 +70,8 @@ def main():
             raise ValueError(f"Expected distinct names and absolute binary IR models: {name}")
         models[name] = model
         weights[name] = {"sha256": digest(path), "checkpoint": str(path), "train_groups": train_groups}
+        if args.save_views:
+            weights[name].update(provenance)
 
     raw = json.loads(args.raw.read_bytes())
     keys = sorted(key for key in raw if "/IR/" in key)
@@ -77,6 +99,14 @@ def main():
         for start in range(0, len(valid), 32):
             indices = valid[start:start + 32]
             batch = polygons[start:start + 32]
+            if args.save_views:
+                for name, values in crop_views(image, batch, models):
+                    if not np.isfinite(values).all() or np.any((values < 0) | (values > 1)):
+                        raise ValueError(f"Invalid {name} view probabilities in {key}")
+                    for i, views, score in zip(indices, values, values.mean(axis=1), strict=True):
+                        records[i].setdefault("views", {})[name] = views.tolist()
+                        records[i]["scores"][name] = float(score)
+                continue
             for name, model in models.items():
                 scores = model(image, batch)[:, 1]
                 if not np.isfinite(scores).all() or np.any((scores < 0) | (scores > 1)):
@@ -89,6 +119,8 @@ def main():
             print(f"{n}/{len(keys)} frames, {count} crops", flush=True)
     result = {"raw_sha256": digest(args.raw), "models": weights, "held_out": args.held_out,
               "expand_px": args.expand_px, "frames": frames}
+    if args.save_views:
+        result["view_order"] = ["original", "horizontal_flip"]
     fd, partial_name = tempfile.mkstemp(dir=args.out.parent, prefix=args.out.name + ".")
     partial = Path(partial_name)
     try:
